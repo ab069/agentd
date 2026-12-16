@@ -85,6 +85,11 @@ class Supervisor:
             )
         if self._loop_thread and self._loop_thread.is_alive():
             self._loop_thread.join(timeout=timeout_s)
+        with self._lock:
+            workers = list(self._active_threads.values())
+        for worker in workers:
+            if worker.is_alive():
+                worker.join(timeout=timeout_s)
         self.store.log_event("daemon.stop", "Supervisor stopped")
         self.store.close()
 

@@ -21,6 +21,7 @@ DASHBOARD_HTML = """<!doctype html>
 <title>agentd — 24/7 AI Super-Agent Mission Control</title>
 <style>
   :root {
+    color-scheme: dark;
     --bg: #060911;
     --bg-elev: #0d1422;
     --card: rgba(17, 25, 40, 0.78);
@@ -34,7 +35,11 @@ DASHBOARD_HTML = """<!doctype html>
     --amber: #f59e0b;
     --red: #f43f5e;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.28) transparent; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.42); }
   body {
     margin: 0;
     min-height: 100vh;
@@ -279,6 +284,9 @@ DASHBOARD_HTML = """<!doctype html>
 <script>
 const $ = id => document.getElementById(id);
 let knownAgents = [];
+let lastAgentsJson = '';
+let lastTasksJson = '';
+let lastEventsJson = '';
 let toastTimer = null;
 
 function notify(msg) {
@@ -325,57 +333,69 @@ async function refresh() {
     sel.value = cur;
   }
 
-  $('agentsGrid').innerHTML = data.agents.map(a => {
-    const runPct = a.max_daily_runs > 0 ? Math.min(100, (a.daily_runs / a.max_daily_runs) * 100) : 0;
-    const chips = [
-      ...(a.routes || []).slice(0, 4).map(r => `<span class="chip">${escapeHtml(r)}</span>`),
-      ...(a.cron ? [`<span class="chip cron">⏰ ${escapeHtml(a.cron)}</span>`] : []),
-    ].join('');
-    return `
-      <div class="card ${a.status === 'running' ? 'is-running' : ''}">
-        <div class="card-top">
-          <div class="agent-title">
-            <span class="dot ${a.status}"></span>
-            <span>${escapeHtml(a.name)}</span>
+  const agentsJson = JSON.stringify(data.agents);
+  if (agentsJson !== lastAgentsJson) {
+    lastAgentsJson = agentsJson;
+    $('agentsGrid').innerHTML = data.agents.map(a => {
+      const runPct = a.max_daily_runs > 0 ? Math.min(100, (a.daily_runs / a.max_daily_runs) * 100) : 0;
+      const chips = [
+        ...(a.routes || []).slice(0, 4).map(r => `<span class="chip">${escapeHtml(r)}</span>`),
+        ...(a.cron ? [`<span class="chip cron">⏰ ${escapeHtml(a.cron)}</span>`] : []),
+      ].join('');
+      return `
+        <div class="card ${a.status === 'running' ? 'is-running' : ''}">
+          <div class="card-top">
+            <div class="agent-title">
+              <span class="dot ${a.status}"></span>
+              <span>${escapeHtml(a.name)}</span>
+            </div>
+            <span class="badge st-${a.status}">${a.status}</span>
           </div>
-          <span class="badge st-${a.status}">${a.status}</span>
+          <div class="desc">${escapeHtml(a.description || a.role)}</div>
+          <div class="chips">${chips || '<span class="chip">manual / default</span>'}</div>
+          <div class="sub" style="margin-bottom:4px;">Today: ${a.daily_runs}/${a.max_daily_runs} · Total: ${a.total_runs}</div>
+          <div class="bar"><div class="bar-fill" style="width:${runPct}%"></div></div>
+          <div class="actions">
+            ${a.enabled
+              ? `<button class="sm" onclick="toggleAgent('${escapeHtml(a.name)}', false)">Power OFF</button>`
+              : `<button class="sm primary" onclick="toggleAgent('${escapeHtml(a.name)}', true)">Power ON</button>`}
+            ${a.status === 'running'
+              ? `<button class="sm danger" onclick="sleepAgent('${escapeHtml(a.name)}')">Force Sleep</button>`
+              : `<button class="sm" onclick="quickWake('${escapeHtml(a.name)}')">Quick Wake</button>`}
+          </div>
         </div>
-        <div class="desc">${escapeHtml(a.description || a.role)}</div>
-        <div class="chips">${chips || '<span class="chip">manual / default</span>'}</div>
-        <div class="sub" style="margin-bottom:4px;">Today: ${a.daily_runs}/${a.max_daily_runs} · Total: ${a.total_runs}</div>
-        <div class="bar"><div class="bar-fill" style="width:${runPct}%"></div></div>
-        <div class="actions">
-          ${a.enabled
-            ? `<button class="sm" onclick="toggleAgent('${escapeHtml(a.name)}', false)">Power OFF</button>`
-            : `<button class="sm primary" onclick="toggleAgent('${escapeHtml(a.name)}', true)">Power ON</button>`}
-          ${a.status === 'running'
-            ? `<button class="sm danger" onclick="sleepAgent('${escapeHtml(a.name)}')">Force Sleep</button>`
-            : `<button class="sm" onclick="quickWake('${escapeHtml(a.name)}')">Quick Wake</button>`}
+      `;
+    }).join('');
+  }
+
+  const tasksJson = JSON.stringify(data.tasks);
+  if (tasksJson !== lastTasksJson) {
+    lastTasksJson = tasksJson;
+    $('tasksBody').innerHTML = data.tasks.length ? data.tasks.map(t => `
+      <tr>
+        <td class="mono">${escapeHtml(t.id)}</td>
+        <td class="mono">${escapeHtml(t.agent_name)}</td>
+        <td><span class="badge st-${t.status}">${t.status}</span></td>
+        <td>${escapeHtml(t.source)}</td>
+        <td>${escapeHtml(t.prompt.slice(0, 75))}${t.prompt.length > 75 ? '…' : ''}</td>
+        <td><button class="sm" onclick="viewLogs('${escapeHtml(t.id)}')">Logs</button></td>
+      </tr>
+    `).join('') : '<tr><td colspan="6" style="color:var(--muted); text-align:center; padding:22px;">No tasks yet — dispatch one above to wake a sub-agent.</td></tr>';
+  }
+
+  const eventsJson = JSON.stringify(data.events);
+  if (eventsJson !== lastEventsJson) {
+    lastEventsJson = eventsJson;
+    $('eventsFeed').innerHTML = data.events.length ? data.events.map(e => {
+      const cls = e.kind.includes('wake') ? 'wake' : e.kind.includes('sleep') ? 'sleep' : e.kind.includes('fail') || e.kind.includes('blocked') ? 'fail' : '';
+      return `
+        <div class="ev ${cls}">
+          <div class="ev-top"><span class="mono">${escapeHtml(e.kind)}</span><span>${escapeHtml((e.ts || '').slice(11, 19))}</span></div>
+          <div class="ev-msg">${escapeHtml(e.message)}</div>
         </div>
-      </div>
-    `;
-  }).join('');
-
-  $('tasksBody').innerHTML = data.tasks.length ? data.tasks.map(t => `
-    <tr>
-      <td class="mono">${escapeHtml(t.id)}</td>
-      <td class="mono">${escapeHtml(t.agent_name)}</td>
-      <td><span class="badge st-${t.status}">${t.status}</span></td>
-      <td>${escapeHtml(t.source)}</td>
-      <td>${escapeHtml(t.prompt.slice(0, 75))}${t.prompt.length > 75 ? '…' : ''}</td>
-      <td><button class="sm" onclick="viewLogs('${escapeHtml(t.id)}')">Logs</button></td>
-    </tr>
-  `).join('') : '<tr><td colspan="6" style="color:var(--muted); text-align:center; padding:22px;">No tasks yet — dispatch one above to wake a sub-agent.</td></tr>';
-
-  $('eventsFeed').innerHTML = data.events.length ? data.events.map(e => {
-    const cls = e.kind.includes('wake') ? 'wake' : e.kind.includes('sleep') ? 'sleep' : e.kind.includes('fail') || e.kind.includes('blocked') ? 'fail' : '';
-    return `
-      <div class="ev ${cls}">
-        <div class="ev-top"><span class="mono">${escapeHtml(e.kind)}</span><span>${escapeHtml((e.ts || '').slice(11, 19))}</span></div>
-        <div class="ev-msg">${escapeHtml(e.message)}</div>
-      </div>
-    `;
-  }).join('') : '<div class="sub">Waiting for activity...</div>';
+      `;
+    }).join('') : '<div class="sub">Waiting for activity...</div>';
+  }
 }
 
 async function toggleAgent(name, enable) {

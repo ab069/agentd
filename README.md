@@ -7,6 +7,10 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-22c55e.svg)](#why-agentd)
 
+<p align="center">
+  <img src="docs/dashboard.png" alt="agentd 24/7 Super-Agent Mission Control Web UI" width="100%">
+</p>
+
 ---
 
 ## Why `agentd`?

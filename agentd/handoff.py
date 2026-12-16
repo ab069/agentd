@@ -32,7 +32,12 @@ def append_handoff_entry(
     """Append a concise run summary to the handoff log so future wakes retain memory."""
     handoff_path.parent.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    snippet = " ".join(output_tail.strip().splitlines()[-3:])[:300]
+    body = output_tail
+    sep = "-" * 60
+    if sep in body:
+        body = body.split(sep, 1)[1]
+    lines = [ln.strip() for ln in body.strip().splitlines() if ln.strip()]
+    snippet = " ".join(lines[-3:])[:300]
     prompt_short = " ".join(prompt.strip().splitlines())[:160]
 
     header = ""
